@@ -162,25 +162,39 @@ function finale(){
 // ---------- Troll : le cadeau glisse pour fuir la souris, en suivant ses mouvements ----------
 function fuite(g){
  g.dataset.fuit='1';
- let x=0,y=0,vx=0,vy=0,mx=-1e4,my=-1e4,t0=0,last=performance.now();
- const R=170,M=16;                                       // rayon de fuite, marge aux bords
- const mv=e=>{mx=e.clientX;my=e.clientY};addEventListener('pointermove',mv);
+ let x=0,y=0,vx=0,vy=0,mx=-1e4,my=-1e4,t0=0,last=performance.now(),fini=false;
+ const R=170,M=16,P=30;                         // rayon de fuite douce, marge aux bords, distance minimale souris/boîte
+ const pose=()=>{g.style.translate=x.toFixed(1)+'px '+y.toFixed(1)+'px'};
+ // Limites du décalage pour que la boîte reste dans l'écran
+ const lim=b=>{const l=b.left-x,t=b.top-y;return [M-l,innerWidth-M-b.width-l,M-t,innerHeight-M-b.height-t]};
+ // Règle stricte : si la souris est à moins de P px de la boîte, on la pousse tout de suite
+ // du plus petit déplacement possible qui la remet hors d'atteinte sans sortir de l'écran.
+ function garde(){
+  const b=g.getBoundingClientRect();
+  if(mx<b.left-P||mx>b.right+P||my<b.top-P||my>b.bottom+P)return;
+  const [x0,x1,y0,y1]=lim(b);
+  const c=[['x',mx+P-b.left],['x',mx-P-b.right],['y',my+P-b.top],['y',my-P-b.bottom]]
+   .filter(([a,s])=>a==='x'?x+s>=x0&&x+s<=x1:y+s>=y0&&y+s<=y1).sort((p,q)=>Math.abs(p[1])-Math.abs(q[1]));
+  if(!c.length)return;
+  const [a,s]=c[0];
+  if(a==='x'){x+=s;vx=Math.sign(s)*4}else{y+=s;vy=Math.sign(s)*4}
+  pose()}
+ const mv=e=>{mx=e.clientX;my=e.clientY;if(!fini)garde()};
+ addEventListener('pointermove',mv);
  function step(now){
   if(!g.isConnected){removeEventListener('pointermove',mv);return}
   const dt=Math.min((now-last)/16.7,3);last=now;
-  const b=g.getBoundingClientRect(),cx=b.left+b.width/2,cy=b.top+b.height/2;
+  const b=g.getBoundingClientRect(),cx=b.left+b.width/2,cy=b.top+b.height/2,[x0,x1,y0,y1]=lim(b);
   const dx=cx-mx,dy=cy-my,d=Math.hypot(dx,dy)||1,proche=d<R;
   if(proche){if(!t0)t0=now;const f=(R-d)/R*7;vx+=dx/d*f*dt;vy+=dy/d*f*dt}
   x+=vx*dt;y+=vy*dt;
-  // Bords : il reste dans l'écran et, s'il est coincé, glisse le long du bord vers le milieu
-  const l=b.left-(x-vx*dt),tp=b.top-(y-vy*dt);           // position sans décalage
-  const x0=M-l,x1=innerWidth-M-b.width-l,y0=M-tp,y1=innerHeight-M-b.height-tp;
+  // Coincée contre un bord, elle glisse le long du bord vers le milieu
   if(x<x0||x>x1){x=Math.min(Math.max(x,x0),x1);vx=0;if(proche)vy+=Math.sign(innerHeight/2-cy||1)*3*dt}
   if(y<y0||y>y1){y=Math.min(Math.max(y,y0),y1);vy=0;if(proche)vx+=Math.sign(innerWidth/2-cx||1)*3*dt}
   vx*=Math.pow(.82,dt);vy*=Math.pow(.82,dt);
-  g.style.translate=x.toFixed(1)+'px '+y.toFixed(1)+'px';
+  pose();garde();
   if(t0&&now-t0>TROLL_SECONDES*1e3){                   // fin du troll : il se laisse attraper
-   delete g.dataset.fuit;removeEventListener('pointermove',mv);
+   fini=true;delete g.dataset.fuit;removeEventListener('pointermove',mv);
    const p=st.querySelector('.card p');if(p)p.textContent='Bon… d\'accord, tu peux l\'avoir 😅 Touche la boîte 👇';return}
   requestAnimationFrame(step)}
  requestAnimationFrame(step);
